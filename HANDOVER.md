@@ -283,3 +283,19 @@ Kỳ vọng: `13/13 đạt`. Thêm `E2E_KEEP=1` để giữ lại file xuất (P
 - **File lớn** (100/500 trang), bộ nhớ sau khi mở/đóng nhiều lần, thao tác hủy giữa chừng: chưa thử.
 - **Service worker** trên trình duyệt thật (cập nhật từ bản cũ lên bản mới): chỉ test bằng mô phỏng (`sw.test.cjs`). Nên thử: mở bản cũ → triển khai bản mới → tải lại → PDF vẫn mở được.
 - Chế độ offline cho ảnh JPEG2000/JBIG2: wasm chỉ được cache sau lần dùng đầu (không nằm trong danh sách tải sẵn).
+
+## 11. v11 — OCR tự động cho PDF → Word / Excel (bản scan ra chữ sửa được)
+
+**Vấn đề:** trang scan chỉ có ảnh nên PDF → Word/Excel xuất ra **hình** (báo cáo chất lượng cũ cũng ghi "chưa tách được chữ khỏi ảnh nền"); muốn có chữ phải tự chạy tab OCR trước.
+
+**Cách làm (`public/legacy/55-ocr-rebuild.js`, `window.PDFOcrRebuild`):** với trang được phân loại `scan` / `ocrlayer` (trong khoảng trang người dùng chọn): vẽ trang → kéo giãn tương phản → **làm thẳng trang nghiêng 0,3°–6°** (đo bằng hình chiếu theo hàng) → **tìm đường kẻ bảng** (đoạn đen liên tục, cho phép đứt nhỏ; bỏ khung sát mép trang và mảng đen đặc) rồi xóa chúng khỏi ảnh → Tesseract (PSM 3, thử lại PSM 11 theo đúng quy tắc tab OCR) → **tách dòng chữ thành đoạn riêng** theo đường kẻ dọc / khoảng trống > 2,2× chiều cao chữ (mỗi ô bảng một đoạn) → dựng lại trang bằng **chữ thật (font Unicode nhúng) + đường kẻ vector** thay trang ảnh; trang khác sao chép nguyên vẹn. PDF dựng lại đi vào đúng bộ chuyển cũ (pdf2docx / PyMuPDF) nên bảng, đoạn văn, chuẩn hóa font đều dùng lại.
+
+**Giao diện:** ô "Tự động OCR trang scan" (mặc định bật) + chọn ngôn ngữ + DPI ở cả tab Word và Excel. Excel chế độ "Giống PDF gốc" (ảnh từng trang) không OCR. OCR lỗi (mất mạng, thiếu dữ liệu ngôn ngữ) **không làm hỏng việc chuyển**: giữ file gốc và ghi cảnh báo vào báo cáo. Báo cáo chất lượng nêu số trang đã OCR, số trang đã làm thẳng, trang đọc kém.
+
+**Đã kiểm thử tự động (`tests/ocr-rebuild.test.cjs`, ~60 kiểm thử):** góc nghiêng + chiều xoay đúng; đường kẻ (6 ngang × 5 dọc, bỏ khung mép/mảng đặc/hàng chữ); tách đoạn; dữ liệu Tesseract giả; dựng PDF thật bằng pdf-lib + fontkit (giữ khổ/thứ tự trang, có chữ + Tc + đường kẻ, không còn ảnh scan); chọn trang OCR, dải trang, lỗi, hủy, chế độ ảnh; nối dây index.html / sw.js.
+
+**CHƯA kiểm chứng (cần thử tay trên trình duyệt có mạng):** chạy Tesseract.js thật; chất lượng đọc tiếng Việt có dấu; pdf2docx/PyMuPDF dựng bảng từ PDF vừa dựng; thời gian/RAM với file nhiều trang (OCR ~vài chục giây/trang). Ngưỡng cần chỉnh nếu mẫu thật cho kết quả xấu: `GAP_FACTOR`, `MIN_CONF`, `MAX_SKEW`, độ dài tối thiểu đường kẻ (5% cạnh ngắn) trong `detectRules`.
+
+**Giới hạn đã biết:** không nhận dạng chữ in đậm/nghiêng/cỡ chữ gốc (mọi chữ dùng một font); đường kẻ viền chấm/nét đứt dài hoặc bảng không viền chỉ dựa vào cột chữ; scan nghiêng > 6° hoặc cong (chụp bằng điện thoại) không làm thẳng được; ảnh/logo/con dấu trên trang scan không được giữ lại trong Word/Excel; trang `ocrlayer` (đã có OCR ẩn) bị OCR lại chứ không tái dùng lớp chữ cũ. **Tab OCR (tạo PDF tìm kiếm được) cố ý không đổi** vì HANDOVER mục 5 cho thấy chưa có số đo ủng hộ thêm tiền xử lý.
+
+Danh sách thử tay thêm (mục 7): (a) scan A4 có bảng kẻ ô → Word: bảng thành bảng Word, chữ sửa được; (b) cùng file → Excel: mỗi ô một ô Excel; (c) scan nghiêng ~2° → đọc đúng; (d) tắt mạng → vẫn ra file (hình) kèm cảnh báo; (e) bấm Hủy giữa lúc OCR → dừng ngay.

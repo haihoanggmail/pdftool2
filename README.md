@@ -46,6 +46,7 @@ Sau khi thêm/sửa biến phải **Redeploy** thì mới có hiệu lực. Chư
 Chuyển dần `public/legacy/*` sang module trong `src/` (từng tab một), thêm tính năng mới: ký tên, điền form, che thông tin, so sánh nâng cao.
 
 ## Lịch sử thay đổi
+- **v11:** PDF → Word / Excel tự OCR trang scan (làm thẳng trang, nhận đường kẻ bảng, dựng lại chữ thật) — xem `HANDOVER.md` mục 11.
 - **v10:** v9 + OCR thử lại PSM 11 (từ bản fixed) + lưới bảng dự phòng cho PDF → Excel + lớp chữ ẩn Tr 3 cho Siêu nén.
 - **v9:** bản v8 + gỡ hẳn chữ / ảnh gốc khỏi file khi sửa (không chỉ che trắng) + dọn file thừa.
 - **v8:** bản v7 + chọn vùng nhiều đối tượng viết lại (Pointer Events, chọn trọn khung, chữ gốc/chữ thêm/ảnh, kéo và nhích cả nhóm, Delete/Esc/Ctrl+A/menu chuột phải dùng chung vùng chọn), bỏ `70-f.js` và cơ chế chọn vùng cũ, thêm test hành vi bằng jsdom.

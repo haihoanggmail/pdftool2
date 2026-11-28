@@ -392,8 +392,17 @@
                     <label style="font-size:12px; display:flex; align-items:center; gap:6px; cursor:pointer; margin-bottom:4px;">
                         <input type="checkbox" id="w2d-hyphen" checked> Bỏ dấu gạch nối ngắt dòng (chuẩn hóa tiếng Việt)
                     </label>
+                    <label style="font-size:12px; display:flex; align-items:center; gap:6px; cursor:pointer; margin-bottom:4px;">
+                        <input type="checkbox" id="w2d-autoocr" checked> Tự động OCR trang scan để có chữ sửa được
+                    </label>
+                    <div style="display:flex; gap:6px; margin:0 0 6px 22px;">
+                        <select id="w2d-ocr-lang" style="flex:1; height:28px; border:1px solid #cbd5e1; border-radius:4px; padding:0 6px; background:#fff; font-size:11px;"><option value="vie+eng" selected>Tiếng Việt + Tiếng Anh</option><option value="vie">Tiếng Việt</option><option value="eng">Tiếng Anh</option></select>
+                        <select id="w2d-ocr-dpi" style="flex:1; height:28px; border:1px solid #cbd5e1; border-radius:4px; padding:0 6px; background:#fff; font-size:11px;"><option value="150">150 DPI (nhanh)</option><option value="200" selected>200 DPI (cân bằng)</option><option value="300">300 DPI (chính xác, chậm)</option></select>
+                    </div>
+                    <p class="editor-hint" style="margin:0 0 6px 22px;">Tự làm thẳng trang scan nghiêng, nhận đường kẻ bảng và dựng lại chữ + bảng để chuyển sang Word. Chạy trên máy bạn; lần đầu cần mạng để tải dữ liệu tiếng Việt.</p>
                     <div id="w2d-ocr-hint" style="display:none; background:#fef3c7; border:1px solid #f59e0b; border-radius:6px; padding:8px; margin-top:8px; font-size:11px; color:#92400e; line-height:1.4;">
                         🔍 <b>Phát hiện tài liệu scan:</b> File không có lớp chữ số hóa. Bạn có thể bấm <a href="javascript:void(0)" onclick="switchTab('tab-tools', document.getElementById('nav-tools')); toolsSelect('ocr');" style="color:#b45309; font-weight:bold; text-decoration:underline;">chạy OCR tiếng Việt</a> trước để có thể sửa chữ trong Word.
+                        <br>Hoặc bật “Tự động OCR trang scan” ở trên để tool tự nhận dạng chữ và bảng ngay khi chuyển.
                     </div>
                     <p class="editor-hint">Mặc định bật nhận diện bảng giúp bảo toàn bảng biểu và biểu mẫu kế toán. Kiểm tra và xác thực file .docx tự động sau khi tạo.</p>
                     <details style="margin-top:6px;">
@@ -467,8 +476,17 @@
                     <label style="font-size:12px; display:flex; align-items:center; gap:6px; cursor:pointer; margin-bottom:4px;">
                         <input type="checkbox" id="w2x-fit" checked> Thu vừa một trang ngang khi in
                     </label>
+                    <label style="font-size:12px; display:flex; align-items:center; gap:6px; cursor:pointer; margin-bottom:4px;">
+                        <input type="checkbox" id="w2x-autoocr" checked> Tự động OCR trang scan để có chữ sửa được
+                    </label>
+                    <div style="display:flex; gap:6px; margin:0 0 6px 22px;">
+                        <select id="w2x-ocr-lang" style="flex:1; height:28px; border:1px solid #cbd5e1; border-radius:4px; padding:0 6px; background:#fff; font-size:11px;"><option value="vie+eng" selected>Tiếng Việt + Tiếng Anh</option><option value="vie">Tiếng Việt</option><option value="eng">Tiếng Anh</option></select>
+                        <select id="w2x-ocr-dpi" style="flex:1; height:28px; border:1px solid #cbd5e1; border-radius:4px; padding:0 6px; background:#fff; font-size:11px;"><option value="150">150 DPI (nhanh)</option><option value="200" selected>200 DPI (cân bằng)</option><option value="300">300 DPI (chính xác, chậm)</option></select>
+                    </div>
+                    <p class="editor-hint" style="margin:0 0 6px 22px;">Tự làm thẳng trang scan nghiêng, nhận đường kẻ bảng và dựng lại số liệu + bảng để đưa vào Excel (không dùng với chế độ “Giống PDF gốc”). Chạy trên máy bạn; lần đầu cần mạng để tải dữ liệu tiếng Việt.</p>
                     <div id="w2x-ocr-hint" style="display:none; background:#fef3c7; border:1px solid #f59e0b; border-radius:6px; padding:8px; margin-top:8px; font-size:11px; color:#92400e; line-height:1.4;">
                         🔍 <b>Phát hiện tài liệu scan:</b> Không tìm thấy lớp chữ điện tử để dựng bảng. Bạn nên <a href="javascript:void(0)" onclick="switchTab('tab-tools', document.getElementById('nav-tools')); toolsSelect('ocr');" style="color:#b45309; font-weight:bold; text-decoration:underline;">chạy OCR trước</a>.
+                        <br>Hoặc bật “Tự động OCR trang scan” ở trên để tool tự nhận dạng chữ và bảng ngay khi chuyển.
                     </div>
                     <p class="editor-hint">Giữ trọn vẹn số 0 ở đầu (mã hàng, CCCD, số TK), số âm kế toán (1.234.567), tỷ lệ %, tiền tệ và định dạng ngày tháng.</p>
                     <details style="margin-top:6px;">
@@ -1208,6 +1226,7 @@
 <script src="legacy/30-b.js"></script>
 <script src="legacy/40-c.js"></script>
 <script src="legacy/50-d.js"></script>
+<script src="legacy/55-ocr-rebuild.js"></script>
 <script src="legacy/60-e.js"></script>
 <script src="legacy/80-g.js"></script>
 <script src="legacy/95-multipage.js"></script>
