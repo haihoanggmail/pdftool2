@@ -464,6 +464,32 @@ self.onmessage = async (ev) => {
         }
     }
 
+    // OCR tự động các trang scan -> dựng lại thành PDF chữ thật trước khi đưa vào bộ chuyển (xem 55-ocr-rebuild.js).
+    // Lỗi OCR (mất mạng, thiếu dữ liệu ngôn ngữ...) không làm hỏng việc chuyển đổi: giữ file gốc và ghi cảnh báo vào báo cáo.
+    async function ocrScanPages(it, buf, pages) {
+        it.ocr = null; it.ocrErr = '';
+        const cb = $('w2d-autoocr');
+        if (!cb || !cb.checked || !window.PDFOcrRebuild || !it.analysis) return buf;
+        const sel = pages ? new Set(pages) : null;
+        const idx = it.analysis.pages.filter(p => (p.cls === 'scan' || p.cls === 'ocrlayer') && (!sel || sel.has(p.n - 1))).map(p => p.n - 1);
+        if (!idx.length) return buf;
+        try {
+            const r = await window.PDFOcrRebuild.rebuild(new Uint8Array(buf), idx, {
+                lang: $('w2d-ocr-lang') ? $('w2d-ocr-lang').value : 'vie+eng',
+                dpi: $('w2d-ocr-dpi') ? +$('w2d-ocr-dpi').value : 200,
+                isCancelled: () => cancelled,
+                onStatus: m => setProgress(null, it.file.name + ': ' + m)
+            });
+            it.ocr = { pages: idx.map(i => i + 1), stats: r.stats };
+            return r.bytes.buffer.slice(r.bytes.byteOffset, r.bytes.byteOffset + r.bytes.byteLength);
+        } catch (eo) {
+            if (cancelled || PDFJob.isCancel(eo)) throw eo;
+            it.ocrErr = String((eo && eo.message) || eo).slice(0, 160);
+            console.warn('OCR tự động thất bại, chuyển bằng file gốc:', eo);
+            return buf;
+        }
+    }
+
     function convertOne(it) {
         return new Promise((resolve, reject) => {
             it._logs = [];
@@ -480,10 +506,12 @@ self.onmessage = async (ev) => {
                 else if (m.type === 'error' && m.id === it.id) { listeners.delete(fn); reject(new Error(m.message)); }
             };
             listeners.add(fn);
-            it.file.arrayBuffer().then(buf => {
+            it.file.arrayBuffer().then(async buf => {
                 if (!worker) { listeners.delete(fn); reject(PDFJob.cancelError()); return; }
                 const pages = parsePages($('w2d-pages').value, it.numPages);
                 if (pages && !pages.length) { listeners.delete(fn); reject(new Error('Khoảng trang không hợp lệ.')); return; }
+                buf = await ocrScanPages(it, buf, pages);
+                if (!worker || cancelled) { listeners.delete(fn); reject(PDFJob.cancelError()); return; }
                 // "Chế độ ưu tiên chuyển đổi": layout = bám sát bố cục gốc, flow = đoạn văn liền mạch, dễ gõ tiếp
                 const mode = $('w2d-mode') ? $('w2d-mode').value : 'layout';
                 const settings = {
@@ -562,7 +590,18 @@ self.onmessage = async (ev) => {
         }
 
         const byC = {};
-        pgs.forEach(p => { (byC[p.cls] = byC[p.cls] || []).push(p.n); });
+        const ocrSet = new Set(it.ocr ? it.ocr.pages : []);
+        pgs.forEach(p => { if (ocrSet.has(p.n)) return; (byC[p.cls] = byC[p.cls] || []).push(p.n); });
+        if (it.ocr) {
+            bump('warn');
+            const tb = it.ocr.stats.filter(x => x.hRules > 1 && x.vRules > 1).length;
+            lines.push('Đã tự động OCR ' + it.ocr.pages.length + ' trang scan (' + A.ranges(it.ocr.pages) + ') và dựng lại thành chữ sửa được' + (tb ? ', trong đó ' + tb + ' trang có đường kẻ bảng' : '') + '. Chữ OCR có thể sai ở tên riêng, số liệu, dấu tiếng Việt: hãy đối chiếu với bản gốc.');
+            const sk = it.ocr.stats.filter(x => x.skew).length;
+            if (sk) lines.push('Đã làm thẳng ' + sk + ' trang bị scan nghiêng.');
+            const low = it.ocr.stats.filter(x => x.low).map(x => x.page);
+            if (low.length) lines.push('Trang ' + A.ranges(low) + ' đọc được rất ít chữ hoặc độ tin cậy thấp (ảnh mờ, nền vân, chữ viết tay?): kết quả có thể thiếu nhiều.');
+        }
+        if (it.ocrErr) { bump('warn'); lines.push('Không OCR được các trang scan (' + it.ocrErr + ') nên các trang này vẫn là hình trong Word. Kiểm tra mạng (lần đầu cần tải dữ liệu tiếng Việt) rồi thử lại.'); }
         if (byC.scan) { bump('warn'); lines.push('Trang ' + A.ranges(byC.scan) + ' là bản scan nên chỉ là hình trong Word (chữ không chỉnh sửa được).'); }
         if (byC.ocrlayer) { bump('warn'); lines.push('Trang ' + A.ranges(byC.ocrlayer) + ' là bản scan đã OCR: ảnh scan vẫn làm nền, chữ OCR nằm vô hình bên dưới nên Word có thể hiện hình kèm chữ lệch.'); }
         if (byC.vector) { bump('warn'); lines.push('Trang ' + A.ranges(byC.vector) + ' không có chữ thật (chữ dạng vector) nên ra hình.'); }
@@ -581,7 +620,7 @@ self.onmessage = async (ev) => {
             }
         }
         if (level === 'ok') lines.push('Chữ được giữ ở dạng chỉnh sửa được. Vẫn nên mở file kiểm tra bố cục các trang có bảng.');
-        else if ((byC.scan || byC.ocrlayer) ) lines.push('Gợi ý: với bản scan, chữ chỉ chỉnh sửa được nếu dựng lại từ kết quả OCR; hiện tool chưa tách được chữ khỏi ảnh nền.');
+        else if ((byC.scan || byC.ocrlayer) ) lines.push('Gợi ý: với bản scan, hãy bật "Tự động OCR trang scan" để dựng lại chữ chỉnh sửa được.');
         return { level: level, lines: lines, stats: st };
     }
 

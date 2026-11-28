@@ -1115,6 +1115,32 @@ self.onmessage = async (ev) => {
         }
     }
 
+    // OCR tự động các trang scan -> dựng lại thành PDF chữ thật + đường kẻ trước khi trích bảng (xem 55-ocr-rebuild.js).
+    // Lỗi OCR không làm hỏng việc chuyển đổi: giữ file gốc và ghi cảnh báo vào báo cáo.
+    async function ocrScanPages(it, buf, pages) {
+        it.ocr = null; it.ocrErr = '';
+        const cb = $('w2x-autoocr');
+        if (!cb || !cb.checked || !window.PDFOcrRebuild || !it.analysis || $('w2x-mode').value === 'image') return buf;
+        const sel = pages ? new Set(pages) : null;
+        const idx = it.analysis.pages.filter(p => (p.cls === 'scan' || p.cls === 'ocrlayer') && (!sel || sel.has(p.n - 1))).map(p => p.n - 1);
+        if (!idx.length) return buf;
+        try {
+            const r = await window.PDFOcrRebuild.rebuild(new Uint8Array(buf), idx, {
+                lang: $('w2x-ocr-lang') ? $('w2x-ocr-lang').value : 'vie+eng',
+                dpi: $('w2x-ocr-dpi') ? +$('w2x-ocr-dpi').value : 200,
+                isCancelled: () => cancelled,
+                onStatus: m => setProgress(null, it.file.name + ': ' + m)
+            });
+            it.ocr = { pages: idx.map(i => i + 1), stats: r.stats };
+            return r.bytes.buffer.slice(r.bytes.byteOffset, r.bytes.byteOffset + r.bytes.byteLength);
+        } catch (eo) {
+            if (cancelled || PDFJob.isCancel(eo)) throw eo;
+            it.ocrErr = String((eo && eo.message) || eo).slice(0, 160);
+            console.warn('OCR tự động thất bại, chuyển bằng file gốc:', eo);
+            return buf;
+        }
+    }
+
     function extractOne(it) {
         return new Promise((resolve, reject) => {
             const fn = m => {
@@ -1125,10 +1151,12 @@ self.onmessage = async (ev) => {
                 else if (m.type === 'error' && m.id === it.id) { listeners.delete(fn); reject(new Error(m.message)); }
             };
             listeners.add(fn);
-            it.file.arrayBuffer().then(buf => {
+            it.file.arrayBuffer().then(async buf => {
                 if (!worker) { listeners.delete(fn); reject(PDFJob.cancelError()); return; }
                 const pages = parsePages($('w2x-pages').value, it.numPages);
                 if (pages && !pages.length) { listeners.delete(fn); reject(new Error('Khoảng trang không hợp lệ.')); return; }
+                buf = await ocrScanPages(it, buf, pages);
+                if (!worker || cancelled) { listeners.delete(fn); reject(PDFJob.cancelError()); return; }
                 worker.postMessage({ type: 'extract', id: it.id, bytes: buf, opts: { pages: pages, stream: $('w2x-stream').checked, images: $('w2x-img') ? $('w2x-img').checked : true, render: $('w2x-mode').value === 'image', dpi: 150 } }, [buf]);
             }).catch(e => { listeners.delete(fn); reject(e); });
         });
@@ -1144,6 +1172,16 @@ self.onmessage = async (ev) => {
         const textLines = pages.reduce((n, p) => n + (p.items || []).filter(i => i.type === 'text').length, 0);
         lines.push('Trong file Excel: ' + out.sheets + ' sheet • ' + out.tables + ' bảng • ' + textLines + ' dòng chữ' + (out.images ? ' • ' + out.images + ' ảnh' : '') + ' (từ ' + pages.length + ' trang).');
 
+        if (it.ocr) {
+            bump('warn');
+            const tb = it.ocr.stats.filter(x => x.hRules > 1 && x.vRules > 1).length;
+            lines.push('Đã tự động OCR ' + it.ocr.pages.length + ' trang scan (' + A.ranges(it.ocr.pages) + ')' + (tb ? ', ' + tb + ' trang có đường kẻ bảng được dựng lại thành ô' : '') + '. Số liệu OCR có thể sai chữ số hoặc dấu: hãy đối chiếu từng con số quan trọng với bản gốc. Hình (logo, chữ ký, con dấu) trên trang scan không được giữ lại.');
+            const sk = it.ocr.stats.filter(x => x.skew).length;
+            if (sk) lines.push('Đã làm thẳng ' + sk + ' trang bị scan nghiêng.');
+            const low = it.ocr.stats.filter(x => x.low).map(x => x.page);
+            if (low.length) lines.push('Trang ' + A.ranges(low) + ' đọc được rất ít chữ hoặc độ tin cậy thấp (ảnh mờ, nền vân, chữ viết tay?): kết quả có thể thiếu nhiều.');
+        }
+        if (it.ocrErr) { bump('warn'); lines.push('Không OCR được các trang scan (' + it.ocrErr + ') nên các trang này không có dữ liệu. Kiểm tra mạng (lần đầu cần tải dữ liệu tiếng Việt) rồi thử lại.'); }
         if (mode !== 'image') {
             const noContent = pages.filter(p => !(p.items && p.items.length) && !(p.images && p.images.length)).map(p => p.page);
             const imgOnly = pages.filter(p => !(p.items && p.items.length) && p.images && p.images.length).map(p => p.page);
